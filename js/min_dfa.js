@@ -48,6 +48,72 @@ $(document).ready(function () {
         return result;
     }
 
+    function addTrapState(start) {
+        var i,
+            j,
+            states = {},
+            stack = [start],
+            top,
+            symbols = [],
+            trapState,
+            state;
+
+        // Collect all symbols from the DFA
+        while (stack.length > 0) {
+            top = stack.pop();
+            if (!states.hasOwnProperty(top.id)) {
+                states[top.id] = top;
+                for (i = 0; i < top.edges.length; i += 1) {
+                    if (top.edges[i][0] !== 'ϵ' && symbols.indexOf(top.edges[i][0]) < 0) {
+                        symbols.push(top.edges[i][0]);
+                    }
+                    stack.push(top.edges[i][1]);
+                }
+            }
+        }
+
+        symbols.sort();
+
+        // Create trap state
+        trapState = {
+            id: 'TRAP',
+            key: '{TRAP}',
+            type: 'normal',
+            symbols: symbols,
+            edges: [],
+            trans: {}
+        };
+
+        // Add self-loops for trap state
+        for (i = 0; i < symbols.length; i += 1) {
+            trapState.trans[symbols[i]] = trapState;
+            trapState.edges.push([symbols[i], trapState]);
+        }
+
+        // Add transitions to trap state for incomplete states
+        var visited = {};
+        stack = [start];
+        while (stack.length > 0) {
+            state = stack.pop();
+            if (!visited.hasOwnProperty(state.id)) {
+                visited[state.id] = true;
+                for (i = 0; i < symbols.length; i += 1) {
+                    if (!state.trans.hasOwnProperty(symbols[i])) {
+                        state.trans[symbols[i]] = trapState;
+                        state.edges.push([symbols[i], trapState]);
+                    }
+                }
+                for (i = 0; i < state.edges.length; i += 1) {
+                    if (!visited.hasOwnProperty(state.edges[i][1].id)) {
+                        stack.push(state.edges[i][1]);
+                    }
+                }
+            }
+        }
+
+        return start;
+    }
+
     function genDfaTable(start) {
         var i,
             j,
@@ -82,7 +148,8 @@ $(document).ready(function () {
         html += '<th>Min-DFA STATE</th>';
         html += '<th>TYPE</th>';
         for (i = 0; i < symbols.length; i += 1) {
-            html += '<th>' + symbols[i] + '</th>';
+            var symbolDisplay = !symbols[i] || symbols[i].trim() === '' ? 'ϵ' : symbols[i];
+            html += '<th>' + symbolDisplay + '</th>';
         }
         html += '</tr>';
         html += '</thead>';
@@ -96,6 +163,8 @@ $(document).ready(function () {
                 html += '<td>';
                 if (nodes[i].trans.hasOwnProperty(symbols[j])) {
                     html += nodes[i].trans[symbols[j]].id;
+                } else {
+                    html += 'ϵ';
                 }
                 html += '</td>';
             }
@@ -119,6 +188,7 @@ $(document).ready(function () {
             $('#alert_error').show();
         } else {
             dfa = minDfa(nfaToDfa(nfa));
+            dfa = addTrapState(dfa);
             $('#dfa_table').html(genDfaTable(dfa));
             $('svg').attr('width', $('svg').parent().width());
             genAutomataSVG('svg', dfa);
