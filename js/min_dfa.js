@@ -58,14 +58,16 @@ $(document).ready(function () {
             trapState,
             state;
 
-        // Collect all symbols from the DFA
+        // Collect all symbols from the DFA (excluding epsilon and empty strings)
         while (stack.length > 0) {
             top = stack.pop();
             if (!states.hasOwnProperty(top.id)) {
                 states[top.id] = top;
                 for (i = 0; i < top.edges.length; i += 1) {
-                    if (top.edges[i][0] !== 'ϵ' && symbols.indexOf(top.edges[i][0]) < 0) {
-                        symbols.push(top.edges[i][0]);
+                    var symbol = top.edges[i][0];
+                    // Exclude epsilon, empty strings, and whitespace-only symbols
+                    if (symbol && symbol !== 'ϵ' && symbol.trim() !== '' && symbols.indexOf(symbol) < 0) {
+                        symbols.push(symbol);
                     }
                     stack.push(top.edges[i][1]);
                 }
@@ -114,6 +116,7 @@ $(document).ready(function () {
         return start;
     }
 
+
     function genDfaTable(start) {
         var i,
             j,
@@ -130,8 +133,10 @@ $(document).ready(function () {
                 top.nature = toNature(top.id);
                 nodes.push(top);
                 for (i = 0; i < top.edges.length; i += 1) {
-                    if (top.edges[i][0] !== 'ϵ' && symbols.indexOf(top.edges[i][0]) < 0) {
-                        symbols.push(top.edges[i][0]);
+                    var symbol = top.edges[i][0];
+                    // Exclude epsilon, empty strings, and whitespace-only symbols
+                    if (symbol && symbol !== 'ϵ' && symbol.trim() !== '' && symbols.indexOf(symbol) < 0) {
+                        symbols.push(symbol);
                     }
                     stack.push(top.edges[i][1]);
                 }
@@ -175,6 +180,47 @@ $(document).ready(function () {
         return html;
     }
 
+    function cleanDfaForVisualization(start) {
+        var i,
+            j,
+            states = {},
+            stack = [start],
+            top,
+            stateList = [];
+
+        // Collect all states
+        while (stack.length > 0) {
+            top = stack.pop();
+            if (!states.hasOwnProperty(top.id)) {
+                states[top.id] = top;
+                stateList.push(top);
+                for (i = 0; i < top.edges.length; i += 1) {
+                    stack.push(top.edges[i][1]);
+                }
+            }
+        }
+
+        // Filter edges in each state to remove empty/epsilon transitions
+        for (i = 0; i < stateList.length; i += 1) {
+            top = stateList[i];
+            var filteredEdges = [];
+            
+            for (j = 0; j < top.edges.length; j += 1) {
+                var symbol = top.edges[j][0];
+                var nextState = top.edges[j][1];
+                
+                // Only keep non-epsilon, non-empty transitions
+                if (symbol && symbol !== 'ϵ' && symbol.trim() !== '') {
+                    filteredEdges.push([symbol, nextState]);
+                }
+            }
+            
+            top.edges = filteredEdges;
+        }
+
+        return start;
+    }
+
     $('#button_convert').click(function () {
         var nfa = regexToNfa($('#input_regex').val()),
             dfa,
@@ -191,6 +237,7 @@ $(document).ready(function () {
             dfa = addTrapState(dfa);
             $('#dfa_table').html(genDfaTable(dfa));
             $('svg').attr('width', $('svg').parent().width());
+            cleanDfaForVisualization(dfa);
             genAutomataSVG('svg', dfa);
             url = prefix.replace('min_dfa', 'nfa2dfa') + input;
             $('#dfa_link').html('DFA: <a href="' + url + '" target="_blank" >' + url + '</a>');
